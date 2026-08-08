@@ -1,0 +1,8 @@
+{
+    "name": "cattv/vanguard-gateway-lab",
+    "description": "Vanguard gateway payload generator + Riot proxy test API",
+    "type": "project",
+    "require": {
+        "phpseclib/phpseclib": "^3.0"
+    }
+}

@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vanguard Gateway Lab</title>
+<style>
+  :root {
+    --bg: #0b0e14; --panel: #131722; --panel2: #1a2030; --line: #232a3d;
+    --txt: #dbe2f0; --dim: #8b94ad; --acc: #ff4655; --ok: #2ecc71; --warn: #f1c40f;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--txt);
+    font-family: "Segoe UI", system-ui, sans-serif; min-height: 100vh;
+  }
+  header {
+    display: flex; align-items: center; gap: 14px; padding: 18px 28px;
+    border-bottom: 1px solid var(--line); background: var(--panel);
+  }
+  header .logo {
+    width: 34px; height: 34px; border-radius: 6px; background: var(--acc);
+    display: grid; place-items: center; font-weight: 800; color: #fff; font-size: 18px;
+  }
+  header h1 { font-size: 17px; font-weight: 600; letter-spacing: .5px; }
+  header small { display: block; color: var(--dim); font-weight: 400; font-size: 12px; }
+  main { padding: 24px 28px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-width: 1200px; margin: 0 auto; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 18px; display: flex; flex-direction: column; gap: 12px;
+  }
+  .card.full { grid-column: 1 / -1; }
+  .card h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 1px; color: var(--acc); }
+  label { font-size: 12px; color: var(--dim); display: flex; flex-direction: column; gap: 5px; }
+  input, select, textarea {
+    background: var(--panel2); border: 1px solid var(--line); color: var(--txt);
+    border-radius: 6px; padding: 9px 10px; font-size: 13px; font-family: Consolas, monospace;
+    outline: none; width: 100%;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--acc); }
+  textarea { resize: vertical; min-height: 90px; }
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; }
+  button {
+    background: var(--acc); color: #fff; border: 0; border-radius: 6px;
+    padding: 10px 14px; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  button:hover { filter: brightness(1.15); }
+  button.ghost { background: transparent; border: 1px solid var(--line); color: var(--txt); }
+  .out {
+    background: #0d1117; border: 1px solid var(--line); border-radius: 6px;
+    padding: 10px; font-family: Consolas, monospace; font-size: 12px; word-break: break-all;
+    max-height: 180px; overflow: auto; white-space: pre-wrap; color: var(--dim);
+  }
+  .out.good { color: var(--ok); }
+  .out.bad  { color: var(--warn); }
+  .status { font-size: 12px; font-family: Consolas, monospace; color: var(--dim); min-height: 18px; }
+  .status.ok { color: var(--ok); }
+  .status.err { color: var(--acc); }
+  footer { padding: 18px 28px; color: var(--dim); font-size: 12px; text-align: center; }
+  code { background: var(--panel2); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">VG</div>
+  <h1>Vanguard Gateway Lab<small>payload gen + test — API: gateway.php</small></h1>
+</header>
+
+<main>
+  <div class="card">
+    <h2>1 · Générer (auth)</h2>
+    <div class="row">
+      <label>Jeu
+        <select id="game"><option value="valo">Valorant</option><option value="league">League</option></select>
+      </label>
+      <label>OS version
+        <input id="osv" value="10.0.19045">
+      </label>
+    </div>
+    <label>Game token (JWT)
+      <textarea id="token" placeholder="eyJraWQiOiJy..."></textarea>
+    </label>
+    <label>External SID <small>(obligatoire pour valo — celui du packet type-4)</small>
+      <input id="sid" placeholder="00000000-0000-0000-0000-000000000000">
+    </label>
+    <label>Machine ID (HWID)
+      <input id="hwid" value="my doc whitelisted hwid 0o0o0o0o0">
+    </label>
+    <button onclick="doAuth()">Générer l'enveloppe</button>
+    <div class="status" id="st_auth"></div>
+    <div class="out" id="out_auth"></div>
+    <div class="row">
+      <button class="ghost" onclick="copyText('out_auth')">Copier (base64)</button>
+      <button class="ghost" onclick="fillSend()">→ Tester sur Riot</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2 · Access / Heartbeat</h2>
+    <div class="row">
+      <label>Action
+        <select id="ah_action"><option value="access">access</option><option value="heartbeat">heartbeat</option></select>
+      </label>
+      <label>Session (la clé privée est embarquée)
+        <input value="inso (fixe)" disabled>
+      </label>
+    </div>
+    <label>Réponse gateway (base64)
+      <textarea id="resp_b64" placeholder="base64 de la réponse AUTH du serveur"></textarea>
+    </label>
+    <button onclick="doAccessHeartbeat()">Générer</button>
+    <div class="status" id="st_ah"></div>
+    <div class="out" id="out_ah"></div>
+    <button class="ghost" onclick="copyText('out_ah')">Copier (base64)</button>
+  </div>
+
+  <div class="card full">
+    <h2>3 · Tester sur Riot (proxy)</h2>
+    <div class="row">
+      <label>Action interne
+        <select id="s_action">
+          <option value="auth">auth</option>
+          <option value="access">access</option>
+          <option value="heartbeat">heartbeat</option>
+          <option value="payload">payload prédéfini</option>
+        </select>
+      </label>
+      <label>Région
+        <select id="s_host"><option value="eu">eu</option><option value="na">na</option><option value="ap2">ap2</option><option value="br">br</option></select>
+      </label>
+      <label>Port
+        <input id="s_port" value="8443">
+      </label>
+      <label>X-VG-2 (puuid)
+        <input id="s_xvg2" placeholder="puuid (sub du JWT)">
+      </label>
+    </div>
+    <label>Payload prédéfini (base64) <small>si action interne = payload</small>
+      <textarea id="s_payload" placeholder="colle la sortie de l'onglet 1 ou 2"></textarea>
+    </label>
+    <button onclick="doSend()">POST → https://{region}.vg.ac.pvp.net:8443/vanguard/v1/gateway</button>
+    <div class="status" id="st_send"></div>
+    <div class="out" id="out_send"></div>
+    <button class="ghost" onclick="copyText('out_send')">Copier (base64)</button>
+  </div>
+</main>
+
+<footer>
+  Lance le serveur : <code>composer require phpseclib/phpseclib</code> puis <code>php -S localhost:8000</code> dans ce dossier,
+  et ouvre <code>http://localhost:8000</code>.
+</footer>
+
+<script>
+const API = "gateway.php";
+
+function setStatus(id, text, cls) {
+  const el = document.getElementById(id);
+  el.textContent = text;
+  el.className = "status" + (cls ? " " + cls : "");
+}
+
+async function post(body) {
+  const r = await fetch(API, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  let j = null;
+  try { j = await r.json(); } catch (e) { j = null; }
+  return { status: r.status, json: j };
+}
+
+function showOut(id, j, status) {
+  const el = document.getElementById(id);
+  if (!j) { el.textContent = "HTTP " + status + " — réponse non-JSON"; el.className = "out bad"; return; }
+  el.textContent = JSON.stringify(j, null, 2);
+  el.className = "out " + (j.success ? "good" : "bad");
+}
+
+async function doAuth() {
+  setStatus("st_auth", "…");
+  const r = await post({
+    action: "auth",
+    game: document.getElementById("game").value,
+    gametoken: document.getElementById("token").value.trim(),
+    sid: document.getElementById("sid").value.trim(),
+    hwid: document.getElementById("hwid").value.trim(),
+    os_version: document.getElementById("osv").value.trim()
+  });
+  showOut("out_auth", r.json, r.status);
+  setStatus("st_auth", r.json && r.json.success ? "OK — enveloppe prête" : "Échec", r.json && r.json.success ? "ok" : "err");
+}
+
+async function doAccessHeartbeat() {
+  setStatus("st_ah", "…");
+  const r = await post({
+    action: document.getElementById("ah_action").value,
+    response: document.getElementById("resp_b64").value.trim()
+  });
+  showOut("out_ah", r.json, r.status);
+  setStatus("st_ah", r.json && r.json.success ? "OK — enveloppe prête" : "Échec", r.json && r.json.success ? "ok" : "err");
+}
+
+function fillSend() {
+  const out = document.getElementById("out_auth").textContent;
+  try {
+    const j = JSON.parse(out);
+    if (j.data) document.getElementById("s_payload").value = j.data;
+  } catch (e) {}
+}
+
+async function doSend() {
+  setStatus("st_send", "…");
+  const body = {
+    action: "send",
+    action_inner: document.getElementById("s_action").value,
+    host: document.getElementById("s_host").value,
+    port: parseInt(document.getElementById("s_port").value, 10) || 8443,
+    xvg2: document.getElementById("s_xvg2").value.trim()
+  };
+  const payload = document.getElementById("s_payload").value.trim();
+  if (payload) body.payload = payload;
+  const r = await post(body);
+  showOut("out_send", r.json, r.status);
+  if (r.json) {
+    const ok = r.json.http_status === 200;
+    setStatus("st_send",
+      "HTTP " + r.json.http_status + " · " + r.json.body_size + " octets · first16: " + r.json.first16_hex,
+      ok ? "ok" : "err");
+  } else {
+    setStatus("st_send", "HTTP " + r.status, "err");
+  }
+}
+
+function copyText(id) {
+  const el = document.getElementById(id);
+  const t = el.textContent;
+  if (!t) return;
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(t);
+  } else {
+    el.select && el.select();
+  }
+}
+</script>
+</body>
+</html>
